@@ -1,0 +1,27 @@
+                 research.md
+                      │
+                      │ instructions
+                      ▼
+                  Gemini Agent
+                      │
+                      │ modifies
+                      ▼
+                  program.py
+                      │
+                      │ execute
+                      ▼
+                 evaluate.py
+                      │
+             ┌────────┴────────┐
+             │                 │
+        correctness          runtime
+             │                 │
+             └────────┬────────┘
+                      ▼
+                 results.tsv
+                      │
+                      ▼
+                KEEP / REVERT
+                      │
+                      ▼
+                  next run
