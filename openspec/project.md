@@ -2,7 +2,7 @@
 
 ## Purpose
 `autoresearch-pandas` is a Data Engineering experiment based on the Karpathy
-AutoResearch pattern. An LLM agent (Gemini) repeatedly proposes a single
+AutoResearch pattern. An LLM agent (Claude) repeatedly proposes a single
 optimization to a Pandas pipeline, a fixed evaluator checks correctness and
 measures runtime, and the change is kept only if it is both correct and faster
 than the current best. The goal is to discover a measurably faster
@@ -11,7 +11,7 @@ implementation without changing business logic or output.
 ## Tech Stack
 - Python 3.10+
 - pandas 2.2.3, numpy 1.26.4 (pinned in `requirement.txt`)
-- `google-genai` SDK for the Gemini research agent
+- `anthropic` Python SDK for the Claude research agent (default model `claude-opus-5-5`)
 - Git + GitHub (one branch / PR per accepted experiment)
 
 ## Components
@@ -53,10 +53,10 @@ DataFrame with columns `["city", "amount"]`.
 ## Important Constraints
 - Never modify `evaluate.py`, `research.md`, `prepare.py`, or `data/input.csv`.
 - Never hard-code results, skip required processing, or change output semantics.
-- Never commit credentials or API keys (Gemini key comes from the environment).
+- Never commit credentials or API keys (Claude credentials come from `ant auth login` or the `ANTHROPIC_API_KEY` environment variable).
 - Correctness uses `DataFrame.equals`, which is exact: float summation order
   changes can make an otherwise valid optimization fail.
 
 ## External Dependencies
-- Google Gemini API (via `google-genai`), key supplied as `GEMINI_API_KEY`.
+- Anthropic Claude API (via `anthropic`), authenticated with `ant auth login` or `ANTHROPIC_API_KEY`.
 - GitHub (`gh` CLI) for pushing branches and opening PRs.

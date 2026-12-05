@@ -1,7 +1,7 @@
-# Change: Add Gemini research agent loop (`research.py`)
+# Change: Add Claude research agent loop (`research.py`)
 
 ## Why
-`research.md` and `architecture.txt` describe an automated loop where a Gemini
+`research.md` and `architecture.txt` describe an automated loop where an LLM
 agent proposes optimizations to `program.py`, but `research.py` is empty. Today
 every iteration must be run by hand. This change implements the loop so
 experiments run unattended and are judged consistently.
@@ -9,7 +9,7 @@ experiments run unattended and are judged consistently.
 ## What Changes
 - Implement `research.py` as a CLI that runs N research iterations.
 - Each iteration: build a prompt from `research.md`, current `program.py`, and
-  `results.tsv`; ask Gemini for one hypothesis plus a full replacement
+  `results.tsv`; ask Claude for one hypothesis plus a full replacement
   `program.py`; run `evaluate.py`; accept or revert per the acceptance rule.
 - Establish a baseline runtime on first run.
 - Append every iteration to `results.tsv` (defined schema).
@@ -21,6 +21,6 @@ experiments run unattended and are judged consistently.
 ## Impact
 - Affected specs: new `research-agent` capability; relies on `evaluation`,
   `data-pipeline`, and `research-workflow`.
-- Affected code: `research.py` (new logic); `requirement.txt` unchanged
-  (`google-genai` already listed).
-- Requires `GEMINI_API_KEY` in the environment; `gh` authenticated for `--publish`.
+- Affected code: `research.py` (new logic); `requirement.txt`
+  (`google-genai` replaced by `anthropic`).
+- Requires Claude API credentials (`ant auth login` or `ANTHROPIC_API_KEY`); `gh` authenticated for `--publish`.

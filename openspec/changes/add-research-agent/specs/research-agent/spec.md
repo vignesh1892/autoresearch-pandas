@@ -8,25 +8,25 @@ of research iterations (`--iterations`, default 1).
 - **WHEN** the user runs `python research.py --iterations 3`
 - **THEN** three experiments are attempted and each is recorded in `results.tsv`
 
-#### Scenario: Missing API key
-- **WHEN** `GEMINI_API_KEY` is not set
-- **THEN** the program exits with a non-zero code and a message naming the variable
+#### Scenario: Missing credentials
+- **WHEN** no Claude credentials are configured (no `ANTHROPIC_API_KEY` and no `ant auth login` profile)
+- **THEN** the program exits with a non-zero code and a message suggesting `ant auth login` or `ANTHROPIC_API_KEY`
 
 ### Requirement: Baseline Measurement
-Before the first experiment, the agent SHALL evaluate the current
-`program.py` and record it as the best runtime if no prior best exists.
+At the start of every run, the agent SHALL evaluate the current
+`program.py`, use it as the best runtime for that run, and record it as a `BASELINE` row.
 
-#### Scenario: Empty history
-- **WHEN** `results.tsv` does not exist
+#### Scenario: Start of a run
+- **WHEN** `python research.py` starts
 - **THEN** a `BASELINE` row is written with the current runtime
 
 ### Requirement: Candidate Generation
-The agent SHALL send Gemini the contents of `research.md`, the current
+The agent SHALL send Claude (default model `claude-opus-5-5`) the contents of `research.md`, the current
 `program.py`, and recent experiment history, and SHALL request one hypothesis
 and a complete replacement `program.py`.
 
 #### Scenario: Valid response
-- **WHEN** Gemini returns a hypothesis and one python code block defining `run`
+- **WHEN** Claude returns a hypothesis and one python code block defining `run`
 - **THEN** the code block is written to `program.py` for evaluation
 
 #### Scenario: Invalid response

@@ -1,7 +1,7 @@
 # autoresearch-pandas
 
 An **AutoResearch** experiment for Data Engineering, based on Andrej Karpathy's
-AutoResearch pattern. An LLM agent (Gemini) repeatedly tries to make a Pandas
+AutoResearch pattern. An LLM agent (Claude) repeatedly tries to make a Pandas
 pipeline faster. A fixed evaluator checks that the output is still exactly
 correct and measures the runtime. A change is kept only if it is **correct AND
 faster**.
@@ -9,7 +9,7 @@ faster**.
 ## How it works
 
 ```text
-research.md ──instructions──▶ Gemini Agent ──modifies──▶ program.py
+research.md ──instructions──▶ Claude Agent ──modifies──▶ program.py
                                                             │ execute
                                                             ▼
                                                        evaluate.py
@@ -35,7 +35,7 @@ columns `["city", "amount"]`.
 | [program.py](program.py) | The pipeline being optimized: `run(input_path)` | **Yes (only this file)** |
 | [evaluate.py](evaluate.py) | Reference result, correctness check, timing | No |
 | [prepare.py](prepare.py) | Generates a seeded 5M-row dataset | No |
-| [research.py](research.py) | Agent loop (not yet written, see the OpenSpec change) | No |
+| [research.py](research.py) | Claude agent loop (Anthropic API) | No |
 | [architecture.txt](architecture.txt) | Flow diagram | No |
 | [openspec/](openspec/) | Specifications and proposed changes | No |
 | `data/input.csv`, `results.tsv` | Generated data and history (git-ignored) | No |
@@ -78,16 +78,35 @@ Follow the steps in [research.md](research.md):
 3. Run `python evaluate.py`.
 4. **Accept** if `Correct : True` and the runtime is below the current best. Otherwise **revert**.
 
-### Automated (planned)
-`research.py` will run the loop with Gemini. See
+### Automated with Claude
+`research.py` runs the loop with Claude through the Anthropic API
+(`anthropic` Python SDK, default model `claude-opus-5-5`). Design:
 [openspec/changes/add-research-agent](openspec/changes/add-research-agent/proposal.md).
-The planned usage:
 
 ```bash
-set GEMINI_API_KEY=your-key       # Windows (use export on macOS/Linux)
-python research.py --iterations 5 --repeats 3
+ant auth login                    # or: set ANTHROPIC_API_KEY=your-key (export on macOS/Linux)
+python research.py --iterations 5
 python research.py --iterations 5 --publish   # also branch, commit, push, open PR
 ```
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `--iterations` | 1 | Number of experiments to run |
+| `--repeats` | 3 | Evaluator runs per candidate; the median runtime is used |
+| `--min-gain` | 0 | Minimum improvement (%) required to accept |
+| `--model` | `claude-opus-5-5` | Claude model to use |
+| `--publish` | off | For each accepted experiment: branch, commit, push, open a PR |
+
+Each run first measures the current `program.py` as the baseline. Each experiment then:
+
+1. Sends `research.md`, the current best `program.py` and recent history to Claude.
+2. Claude replies with one hypothesis and a complete new `program.py`.
+3. The reply is checked: it must parse, define `run`, and not import `evaluate`.
+4. `evaluate.py` runs `--repeats` times. The change is kept if every run is correct and the median is faster. Otherwise `program.py` is restored.
+5. The result is appended to `results.tsv`: experiment, timestamp, hypothesis, runtime, best_runtime, correct, decision.
+
+If Claude declines a request, the API retries it on a fallback model
+(`fallbacks: "default"`). Each request costs API tokens.
 
 ## Acceptance rule
 
@@ -148,5 +167,5 @@ openspec validate --strict
 ## Requirements
 
 - Python 3.10+
-- pandas 2.2.3, numpy 1.26.4, google-genai
+- pandas 2.2.3, numpy 1.26.4, anthropic (Claude API SDK)
 - ~250 MB free disk space for `data/input.csv`
