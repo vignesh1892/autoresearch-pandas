@@ -1,0 +1,131 @@
+# AutoResearch on GitHub Actions, authenticated to Claude with
+# Workload Identity Federation (WIF): no Anthropic API key is stored anywhere.
+#
+# One-time setup: see "Run in GitHub Actions (no API key)" in README.md.
+# Repository variables needed (Settings -> Secrets and variables -> Actions -> Variables):
+#   ANTHROPIC_FEDERATION_RULE_ID   fdrl_...
+#   ANTHROPIC_ORGANIZATION_ID      your organization UUID
+#   ANTHROPIC_WORKSPACE_ID         optional, only if the rule covers several workspaces
+
+name: AutoResearch
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # every day at 02:00 IST (20:30 UTC)
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: "Number of experiments"
+        default: "3"
+      publish:
+        description: "Open a PR for each accepted experiment"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write       # push experiment branches
+  pull-requests: write  # open PRs
+  id-token: write       # request the GitHub ID token used for WIF
+
+concurrency:
+  group: autoresearch
+  cancel-in-progress: false
+
+jobs:
+  research:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_IDENTITY_TOKEN_FILE: /tmp/anthropic-oidc.jwt
+      GH_TOKEN: ${{ github.token }} # used by `gh pr create`
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # uv reads the Python version from .python-version and the exact
+      # package versions from uv.lock.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Configure git author
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+
+      - name: Check WIF settings
+        run: |
+          if [ -z "$ANTHROPIC_FEDERATION_RULE_ID" ] || [ -z "$ANTHROPIC_ORGANIZATION_ID" ]; then
+            echo "::error::Set repository variables ANTHROPIC_FEDERATION_RULE_ID and ANTHROPIC_ORGANIZATION_ID (see README)."
+            exit 1
+          fi
+          if [ -n "${{ vars.ANTHROPIC_WORKSPACE_ID }}" ]; then
+            echo "ANTHROPIC_WORKSPACE_ID=${{ vars.ANTHROPIC_WORKSPACE_ID }}" >> "$GITHUB_ENV"
+          fi
+
+      # The dataset is generated, not stored in git: cache it between runs.
+      - name: Restore dataset
+        uses: actions/cache@v4
+        with:
+          path: data/input.csv
+          key: dataset-${{ hashFiles('prepare.py') }}
+
+      # Keep experiment history between runs so Claude doesn't repeat ideas.
+      - name: Restore results history
+        uses: actions/cache/restore@v4
+        with:
+          path: results.tsv
+          key: results-${{ github.run_id }}
+          restore-keys: results-
+
+      - name: Run AutoResearch
+        env:
+          ITERATIONS: ${{ inputs.iterations || '3' }}
+          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+        run: |
+          umask 077
+
+          # GitHub ID tokens expire after ~5 minutes and can be exchanged only
+          # once, so write a fresh one to the file every 2 minutes. The SDK
+          # rereads the file each time it refreshes its Anthropic access token.
+          fetch_token() {
+            curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
+              | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp"
+            mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp" "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+          }
+          fetch_token
+          ( while sleep 120; do fetch_token || echo "::warning::ID token refresh failed"; done ) &
+          REFRESH_PID=$!
+          trap 'kill $REFRESH_PID 2>/dev/null' EXIT
+
+          args=(--iterations "$ITERATIONS")
+          if [ "$PUBLISH" = "true" ]; then
+            args+=(--publish)
+          fi
+          uv run --locked python research.py "${args[@]}"
+
+      - name: Save results history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: results.tsv
+          key: results-${{ github.run_id }}
+
+      - name: Upload results.tsv
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ github.run_id }}
+          path: results.tsv
+          if-no-files-found: ignore

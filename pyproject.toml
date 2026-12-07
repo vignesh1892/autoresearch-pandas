@@ -1,0 +1,17 @@
+[project]
+name = "autoresearch-pandas"
+version = "0.1.0"
+description = "AutoResearch experiment: Claude makes a Pandas pipeline faster, kept only if correct and faster."
+readme = "README.md"
+# numpy 1.26.4 has no wheels for Python 3.13+, so stay below it.
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "pandas==2.2.3",
+    "numpy==1.26.4",
+    "anthropic",
+    "pyarrow>=25.0.1",
+]
+
+[tool.uv]
+# A set of scripts, not an installable package.
+package = false
