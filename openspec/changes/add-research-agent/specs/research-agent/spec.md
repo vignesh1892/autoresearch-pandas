@@ -66,3 +66,57 @@ accepted experiment.
 #### Scenario: Publish disabled
 - **WHEN** `--publish` is not given
 - **THEN** no git branches, commits, or PRs are created
+
+#### Scenario: Experiment number already used
+- **WHEN** a branch `autoresearch/experiment-<NNN>` already exists on `origin` or locally
+- **THEN** the next unused number is chosen
+
+#### Scenario: Publishing fails
+- **WHEN** push or PR creation fails for an accepted experiment
+- **THEN** the failure is reported, the run returns to the base branch and continues
+
+#### Scenario: Cumulative PRs
+- **WHEN** an experiment is accepted after an earlier accepted experiment in the same run
+- **THEN** its PR contains both changes and its description says to merge only the latest PR
+
+### Requirement: Automatic Setup Checks
+Before measuring the baseline, the agent SHALL create the dataset if missing,
+verify Claude credentials with a free API call, and with `--publish` verify the
+`origin` remote, `gh` login, a clean working tree on the base branch, and pull
+the latest base branch.
+
+#### Scenario: Wrong branch
+- **WHEN** `--publish` is given and the current branch is not the base branch
+- **THEN** the program exits before any API request with a message naming the branch to check out
+
+#### Scenario: Missing dataset
+- **WHEN** `data/input.csv` does not exist
+- **THEN** `prepare.py` is run automatically
+
+### Requirement: Code Guardrails
+Generated code SHALL be rejected before it runs unless it only imports
+`pandas`, `numpy` or `pyarrow`, uses no blocked built-ins (`open`, `eval`,
+`exec`, `compile`, `__import__`, ...), no dunder attributes, no file-writing
+methods, and references its `input_path` argument inside `run`.
+
+#### Scenario: Forbidden import
+- **WHEN** the code imports `os` or `subprocess`
+- **THEN** the iteration is recorded as `ERROR` and the code is never executed
+
+#### Scenario: Hard-coded result
+- **WHEN** `run` never uses its input path argument
+- **THEN** the iteration is recorded as `ERROR`
+
+### Requirement: Execution Isolation and Tamper Detection
+The evaluator SHALL run without environment variables that look like secrets
+(keys, tokens, passwords). After each experiment the agent SHALL verify that
+`evaluate.py`, `prepare.py`, `research.md`, `research.py` and `data/input.csv`
+are unchanged and that no new files were created.
+
+#### Scenario: Protected file changed
+- **WHEN** a protected file's hash differs after an experiment
+- **THEN** `program.py` is restored and the whole run stops with an error
+
+#### Scenario: New file created
+- **WHEN** an experiment creates a new file in the project
+- **THEN** the experiment is rejected
