@@ -41,3 +41,10 @@
 - [ ] 6.4 First real run with Claude (`--iterations 1`)
 - [ ] 6.5 First real `--publish` run from `main`
 - [ ] 6.6 `openspec validate add-research-agent --strict`
+
+## 7. GitHub Actions with Workload Identity Federation
+- [x] 7.1 Workflow `.github/workflows/autoresearch.yml`: manual run only (no schedule), `--publish` on `main` only
+- [x] 7.2 WIF sign-in: GitHub ID token (audience `https://api.anthropic.com`) written to `ANTHROPIC_IDENTITY_TOKEN_FILE`, refreshed every 2 minutes
+- [x] 7.3 Cache `data/input.csv` and `results.tsv` between runs; upload `results.tsv` as an artifact
+- [ ] 7.4 Console: create the GitHub Actions federation rule (exact subject `repo:vignesh1892/autoresearch-pandas:ref:refs/heads/main`, scope `workspace:inference`)
+- [ ] 7.5 Repo: add variables, allow Actions to create PRs, run once with 1 iteration and publish off

@@ -42,21 +42,29 @@ columns `["city", "amount"]`.
 
 ## Quick start
 
+The project uses [uv](https://docs.astral.sh/uv/). Python and package versions
+come from `.python-version`, `pyproject.toml` and `uv.lock`.
+
 ```bash
-# 1. Create and activate a virtual environment
-python -m venv .venv
-.venv\Scripts\activate          # Windows
-# source .venv/bin/activate     # macOS / Linux
+# 0. Install uv once per machine (Windows; see the uv docs for macOS / Linux)
+winget install --id=astral-sh.uv -e
 
-# 2. Install dependencies
-pip install -r requirement.txt
+# 1. Create .venv and install the locked dependencies (downloads Python 3.12 if needed)
+uv sync
 
-# 3. Generate the benchmark dataset (~5M rows, written to data/input.csv)
-python prepare.py
+# 2. Generate the benchmark dataset (~5M rows, written to data/input.csv)
+uv run python prepare.py
 
-# 4. Measure the current implementation
-python evaluate.py
+# 3. Measure the current implementation
+uv run python evaluate.py
 ```
+
+`uv run` uses `.venv` automatically, so there is nothing to activate.
+If uv fails with `invalid peer certificate: UnknownIssuer` (a network that
+inspects HTTPS), have it use the Windows certificate store:
+`[Environment]::SetEnvironmentVariable("UV_SYSTEM_CERTS", "true", "User")`.
+
+`requirement.txt` is kept for anyone using plain pip (`pip install -r requirement.txt`).
 
 Expected output:
 
@@ -75,7 +83,7 @@ Follow the steps in [research.md](research.md):
 
 1. Pick **one** hypothesis (e.g. `usecols`, dtypes, `category` for `city`/`status`, the `pyarrow` engine).
 2. Edit only `program.py`.
-3. Run `python evaluate.py`.
+3. Run `uv run python evaluate.py`.
 4. **Accept** if `Correct : True` and the runtime is below the current best. Otherwise **revert**.
 
 ### Automated with Claude
@@ -86,7 +94,7 @@ Follow the steps in [research.md](research.md):
 **One-time setup per machine**
 
 ```powershell
-pip install -r requirement.txt
+uv sync
 [Environment]::SetEnvironmentVariable("ANTHROPIC_API_KEY", "sk-ant-...", "User")  # or: ant auth login
 gh auth login
 gh auth setup-git
@@ -96,7 +104,7 @@ gh auth setup-git
 
 ```powershell
 git checkout main
-python research.py --iterations 5 --publish
+uv run python research.py --iterations 5 --publish
 ```
 
 Without `--publish`, the run only changes `program.py` locally. Nothing is committed or pushed.
@@ -139,6 +147,51 @@ setup checks ─▶ baseline ─▶ experiment 1..N ─▶ summary (best time, P
 
 If Claude declines a request, the API retries it on a fallback model
 (`fallbacks: "default"`). Each experiment is one paid API request.
+
+### Run in GitHub Actions (no API key)
+
+[.github/workflows/autoresearch.yml](.github/workflows/autoresearch.yml) runs
+`research.py` on demand only: Actions → AutoResearch → **Run workflow**, where you
+choose the number of iterations and whether to publish PRs. There is no schedule. It signs in
+to Claude with **Workload Identity Federation (WIF)**: GitHub proves the run comes
+from this repo's `main` branch, and Anthropic issues a short-lived token. No API key is
+stored in GitHub or anywhere else.
+
+**One-time setup**
+
+1. **Claude Console** (needs an organization admin): open
+   [Workload identity](https://platform.claude.com/keys/workload-identity), click
+   **Connect workload**, and choose **GitHub Actions**. The wizard creates the issuer,
+   the service account and the federation rule. Use:
+   - Subject: `repo:vignesh1892/autoresearch-pandas:ref:refs/heads/main`. Exact match, so other branches, pull requests and forks can't use it.
+   - Audience: `https://api.anthropic.com`
+   - Scope: `workspace:inference`. That's enough for calling Claude.
+   - Note the **rule ID** (`fdrl_...`) and your **organization ID**.
+2. **GitHub repo → Settings → Secrets and variables → Actions → Variables**: add
+   `ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID`. These are
+   variables, not secrets, because they aren't sensitive. Add `ANTHROPIC_WORKSPACE_ID` only
+   if the rule covers more than one workspace.
+3. **GitHub repo → Settings → Actions → General → Workflow permissions**: turn on
+   **Allow GitHub Actions to create and approve pull requests**.
+4. **Do not** add an `ANTHROPIC_API_KEY` secret. If it's set, it overrides WIF.
+
+**First run:** go to **Actions → AutoResearch → Run workflow**, set iterations to 1, and
+turn publish off. The Console wizard waits 15 minutes for a first successful
+sign-in, so start this run soon after step 1.
+
+**How it works inside the job**
+
+- The job requests a GitHub ID token for `https://api.anthropic.com` and writes it to a
+  file. The SDK swaps it for an Anthropic token automatically.
+- GitHub tokens last about 5 minutes and can be used only once, so a background loop writes a
+  fresh one every 2 minutes for the whole run.
+- `data/input.csv` and `results.tsv` are cached between runs, so Claude keeps its
+  history. `results.tsv` is also uploaded as a run artifact.
+- The guardrails also apply here: the evaluator doesn't get the ID token or the
+  GitHub token, and PRs are opened with the workflow's own `GITHUB_TOKEN`.
+
+Timing on GitHub's shared runners is noisier than on a PC. If small "wins"
+turn out to be noise, add `--min-gain 2` or `--repeats 5` in the workflow.
 
 ## Acceptance rule
 
@@ -198,6 +251,7 @@ openspec validate --strict
 
 ## Requirements
 
-- Python 3.10+
+- [uv](https://docs.astral.sh/uv/) (installs Python 3.12 for you)
+- Python 3.10–3.12 (numpy 1.26.4 has no wheels for 3.13+)
 - pandas 2.2.3, numpy 1.26.4, anthropic (Claude API SDK)
 - ~250 MB free disk space for `data/input.csv`
