@@ -10,8 +10,7 @@
 name: AutoResearch
 
 on:
-  schedule:
-    - cron: "30 20 * * *" # every day at 02:00 IST (20:30 UTC)
+  # On demand only: start it from Actions -> AutoResearch -> Run workflow.
   workflow_dispatch:
     inputs:
       iterations:
@@ -90,8 +89,8 @@ jobs:
 
       - name: Run AutoResearch
         env:
-          ITERATIONS: ${{ inputs.iterations || '3' }}
-          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+          ITERATIONS: ${{ inputs.iterations }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           umask 077
 

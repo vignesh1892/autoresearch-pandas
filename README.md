@@ -151,7 +151,8 @@ If Claude declines a request, the API retries it on a fallback model
 ### Run in GitHub Actions (no API key)
 
 [.github/workflows/autoresearch.yml](.github/workflows/autoresearch.yml) runs
-`research.py --publish` every night at 02:00 IST, or on demand from the Actions tab. It signs in
+`research.py` on demand only: Actions → AutoResearch → **Run workflow**, where you
+choose the number of iterations and whether to publish PRs. There is no schedule. It signs in
 to Claude with **Workload Identity Federation (WIF)**: GitHub proves the run comes
 from this repo's `main` branch, and Anthropic issues a short-lived token. No API key is
 stored in GitHub or anywhere else.
