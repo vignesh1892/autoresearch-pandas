@@ -2,7 +2,7 @@
                       │
                       │ instructions
                       ▼
-                  Gemini Agent
+                  Claude Agent
                       │
                       │ modifies
                       ▼

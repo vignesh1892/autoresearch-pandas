@@ -5,3 +5,5 @@ __pycache__/
 data/input.csv
 *csv
 results.tsv
+# personal notes
+how-it-works.md

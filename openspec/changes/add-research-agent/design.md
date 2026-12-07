@@ -17,11 +17,12 @@ single timing can produce false "improvements".
   the median runtime. A candidate is correct only if every run is correct.
 - **Minimum improvement margin**: `--min-gain` (default 0%) lets users require,
   for example, a 2% gain before accepting, to filter out noise.
-- **Whole-file replacement**: Gemini returns the complete `program.py` inside a
+- **Whole-file replacement**: Claude returns the complete `program.py` inside a
   single ```python fenced block. Simpler and safer than applying diffs.
 - **Revert via backup**: keep the last accepted `program.py` content in memory
   and restore it on reject (no reliance on `git checkout`).
-- **Model**: configurable `--model`, default a current Gemini Flash model.
+- **Model**: Claude via the `anthropic` Python SDK and the Messages API (one request per iteration, so no agent framework is needed). Configurable `--model`, default `claude-opus-5-5`, with adaptive thinking and `output_config.effort` set explicitly (`high`) because this model defaults to `medium`. Use streaming with `get_final_message()` since the reply contains a whole file. Check `stop_reason`: treat `refusal` or `max_tokens` as `ERROR`.
+- **Credentials**: `anthropic.Anthropic()` with no arguments, which picks up `ANTHROPIC_API_KEY` or an `ant auth login` profile. Never hard-code a key.
 
 ## results.tsv schema
 Tab-separated, header row, one line per iteration:
